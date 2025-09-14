@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calcom-app
+  namespace: calcom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: calcom-app
+  template:
+    metadata:
+      labels:
+        app: calcom-app
+    spec:
+      containers:
+        - name: calcom-app
+          image: docker.io/hardikrangucha/calcom:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: DATABASE_URL
+              value: postgresql://unicorn_user:magical_password@localhost:5432/calcom
+            - name: NEXT_PUBLIC_WEBAPP_URL
+              value: http://localhost:3000
+            - name: NEXT_PUBLIC_API_V2_URL
+              value: http://localhost:3000/api
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: NEXTAUTH_SECRET
+            - name: CALENDSO_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: CALENDSO_ENCRYPTION_KEY
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calcom-service
+  namespace: calcom
+spec:
+  selector:
+    app: calcom-app
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
+  type: NodePort
