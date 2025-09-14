@@ -56,9 +56,6 @@ jobs:
             network=container:database
           buildkitd-flags: |
             --allow-insecure-entitlement security.insecure --allow-insecure-entitlement network.host
-#           config-inline: |
-#             [worker.oci]
-#               max-parallelism = 1
 
       - name: Build image
         id: docker_build
@@ -66,8 +63,8 @@ jobs:
         with:
           context: ./
           file: ./Dockerfile
-          load: true  # Load the image into the Docker daemon
-          push: false  # Do not push the image at this stage
+          load: true
+          push: false
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -82,8 +79,8 @@ jobs:
       - name: Test runtime
         run: |
           tags="${{ steps.meta.outputs.tags }}"
-          IFS=',' read -ra ADDR <<< "$tags"  # Convert string to array using ',' as delimiter
-          tag=${ADDR[0]}  # Get the first tag
+          IFS=',' read -ra ADDR <<< "$tags"
+          tag=${ADDR[0]}
 
           docker run --rm --network stack \
             -p 3000:3000 \
@@ -93,30 +90,28 @@ jobs:
             -e CALENDSO_ENCRYPTION_KEY=${{ env.CALENDSO_ENCRYPTION_KEY }} \
             $tag &
 
-            server_pid=$!
+          server_pid=$!
 
+          echo "Waiting for the server to start..."
+          sleep 120
 
-            echo "Waiting for the server to start..."
-            sleep 120
+          echo ${{ env.NEXT_PUBLIC_WEBAPP_URL }}/auth/login
 
-            echo ${{ env.NEXT_PUBLIC_WEBAPP_URL }}/auth/login
+          for i in {1..60}; do
+            echo "Checking server health ($i/60)..."
+            response=$(curl -o /dev/null -s -w "%{http_code}" ${{ env.NEXT_PUBLIC_WEBAPP_URL }}/auth/login)
+            echo "HTTP Status Code: $response"
+            if [[ "$response" == "200" ]] || [[ "$response" == "307" ]]; then
+              echo "Server is healthy"
+              kill $server_pid
+              exit 0
+            fi
+            sleep 1
+          done
 
-            for i in {1..60}; do
-              echo "Checking server health ($i/60)..."
-              response=$(curl -o /dev/null -s -w "%{http_code}" ${{ env.NEXT_PUBLIC_WEBAPP_URL }}/auth/login)
-              echo "HTTP Status Code: $response"
-              if [[ "$response" == "200" ]] || [[ "$response" == "307" ]]; then
-                echo "Server is healthy"
-                # Now, shutdown the server
-                kill $server_pid
-                exit 0
-              fi
-              sleep 1
-            done
-
-            echo "Server health check failed"
-            kill $server_pid
-            exit 1
+          echo "Server health check failed"
+          kill $server_pid
+          exit 1
         env:
           NEXTAUTH_SECRET: 'EI4qqDpcfdvf4A+0aQEEx8JjHxHSy4uWiZw/F32K+pA='
           CALENDSO_ENCRYPTION_KEY: '0zfLtY99wjeLnsM7qsa8xsT+Q0oSgnOL'
@@ -140,62 +135,50 @@ jobs:
             DATABASE_DIRECT_URL=postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@${{ env.DATABASE_HOST }}/${{ env.POSTGRES_DB }}
         if: ${{ !github.event.release.prerelease }}
 
-      
       - name: Save image tag for deploy job
         run: echo "IMAGE_TAG=${{ steps.meta.outputs.version }}" >> $GITHUB_ENV
 
   deploy:
-  name: Deploy to Kubernetes
-  needs: build
-  runs-on: ubuntu-latest
+    name: Deploy to Kubernetes
+    needs: build
+    runs-on: ubuntu-latest
 
-  steps:
-    - name: Checkout Code
-      uses: actions/checkout@v3
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
 
-    - name: SSH into EC2 & Deploy
-      uses: appleboy/ssh-action@v1.2.0
-      with:
-        host: ${{ secrets.EC2_HOST }}
-        username: ${{ secrets.EC2_USER }}
-        key: ${{ secrets.EC2_SSH_KEY }}
-        script: |
-          set -e
+      - name: SSH into EC2 & Deploy
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
 
-          # Make sure kind + kubectl exist
-          if ! command -v kind &> /dev/null; then
-            echo "Installing kind..."
-            curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-amd64
-            chmod +x ./kind && sudo mv ./kind /usr/local/bin/
-          fi
+            if ! command -v kind &> /dev/null; then
+              echo "Installing kind..."
+              curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-amd64
+              chmod +x ./kind && sudo mv ./kind /usr/local/bin/
+            fi
 
-          if ! command -v kubectl &> /dev/null; then
-            echo "Installing kubectl..."
-            curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-            chmod +x kubectl && sudo mv kubectl /usr/local/bin/
-          fi
+            if ! command -v kubectl &> /dev/null; then
+              echo "Installing kubectl..."
+              curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+              chmod +x kubectl && sudo mv kubectl /usr/local/bin/
+            fi
 
-          # Ensure cluster exists
-          if ! kind get clusters | grep -q "calcom-cluster"; then
-            echo "Creating kind cluster..."
-            kind create cluster --name calcom-cluster
-          fi
+            if ! kind get clusters | grep -q "calcom-cluster"; then
+              echo "Creating kind cluster..."
+              kind create cluster --name calcom-cluster
+            fi
 
-          # Export kubeconfig for this session
-          export KUBECONFIG="$(kind get kubeconfig-path --name=calcom-cluster || echo ~/.kube/config)"
+            export KUBECONFIG="$(kind get kubeconfig-path --name=calcom-cluster || echo ~/.kube/config)"
 
-          # Make sure namespace exists
-          kubectl get ns calcom || kubectl create ns calcom
+            kubectl get ns calcom || kubectl create ns calcom
 
-          # Update deployment image
-          kubectl set image deployment/calcom-app \
-            calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
-            -n calcom
+            kubectl set image deployment/calcom-app \
+              calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
+              -n calcom
 
-          # Wait for rollout
-          kubectl rollout status deployment/calcom-app -n calcom
-
-    - name: Update Deployment
-      run: |
-          kubectl set image deployment/calcom-app calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${{ env.IMAGE_TAG }} -n calcom
-          kubectl rollout status deployment/calcom-app -n calcom
+            kubectl rollout status deployment/calcom-app -n calcom
