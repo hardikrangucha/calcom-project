@@ -185,7 +185,7 @@ jobs:
             kubectl get ns calcom || kubectl create ns calcom
 
             # Update deployment image
-            kubectl apply -f ~/repo/k8s/calcom.yaml
+            kubectl apply -f ~/repo/k8s/deployment.yaml
             kubectl set image deployment/calcom-app \
               calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
               -n calcom
