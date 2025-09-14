@@ -145,26 +145,57 @@ jobs:
         run: echo "IMAGE_TAG=${{ steps.meta.outputs.version }}" >> $GITHUB_ENV
 
   deploy:
-    name: Deploy to Kubernetes
-    needs: build
-    runs-on: ubuntu-latest
+  name: Deploy to Kubernetes
+  needs: build
+  runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v3
+  steps:
+    - name: Checkout Code
+      uses: actions/checkout@v3
 
-      - name: SSH into EC2 & Deploy
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            # Update deployment in kind
-            kubectl set image deployment/calcom-app calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} -n calcom
-            kubectl rollout status deployment/calcom-app -n calcom
+    - name: SSH into EC2 & Deploy
+      uses: appleboy/ssh-action@v1.2.0
+      with:
+        host: ${{ secrets.EC2_HOST }}
+        username: ${{ secrets.EC2_USER }}
+        key: ${{ secrets.EC2_SSH_KEY }}
+        script: |
+          set -e
 
-      - name: Update Deployment
-        run: |
+          # Make sure kind + kubectl exist
+          if ! command -v kind &> /dev/null; then
+            echo "Installing kind..."
+            curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.23.0/kind-linux-amd64
+            chmod +x ./kind && sudo mv ./kind /usr/local/bin/
+          fi
+
+          if ! command -v kubectl &> /dev/null; then
+            echo "Installing kubectl..."
+            curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+            chmod +x kubectl && sudo mv kubectl /usr/local/bin/
+          fi
+
+          # Ensure cluster exists
+          if ! kind get clusters | grep -q "calcom-cluster"; then
+            echo "Creating kind cluster..."
+            kind create cluster --name calcom-cluster
+          fi
+
+          # Export kubeconfig for this session
+          export KUBECONFIG="$(kind get kubeconfig-path --name=calcom-cluster || echo ~/.kube/config)"
+
+          # Make sure namespace exists
+          kubectl get ns calcom || kubectl create ns calcom
+
+          # Update deployment image
+          kubectl set image deployment/calcom-app \
+            calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
+            -n calcom
+
+          # Wait for rollout
+          kubectl rollout status deployment/calcom-app -n calcom
+
+    - name: Update Deployment
+      run: |
           kubectl set image deployment/calcom-app calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${{ env.IMAGE_TAG }} -n calcom
           kubectl rollout status deployment/calcom-app -n calcom
