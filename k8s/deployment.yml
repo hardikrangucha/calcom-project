@@ -20,7 +20,9 @@ spec:
             - containerPort: 3000
           env:
             - name: DATABASE_URL
-              value: postgresql://unicorn_user:magical_password@localhost:5432/calcom
+              value: postgresql://unicorn_user:magical_password@calcom-postgres:5432/calcom
+            - name: DATABASE_DIRECT_URL
+              value: postgresql://unicorn_user:magical_password@calcom-postgres:5432/calcom
             - name: NEXT_PUBLIC_WEBAPP_URL
               value: http://localhost:3000
             - name: NEXT_PUBLIC_API_V2_URL
