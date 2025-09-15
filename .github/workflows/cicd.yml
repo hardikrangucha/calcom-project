@@ -183,8 +183,9 @@ jobs:
 
             # Update deployment image
             kubectl apply -f /home/ubuntu/docker/k8s/calcom-secrets.yml
-            kubectl apply -f /home/ubuntu/docker/k8s/deployment.yml
             kubectl apply -f /home/ubuntu/docker/k8s/postgres.yml
+            kubectl apply -f /home/ubuntu/docker/k8s/deployment.yml
+            
             kubectl set image deployment/calcom-app \
               calcom-app=docker.io/hardikrangucha/calcom:latest \
               -n calcom
