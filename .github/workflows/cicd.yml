@@ -35,7 +35,6 @@ jobs:
           images: |
             docker.io/${{ secrets.DOCKERHUB_USERNAME }}/calcom
           tags: |
-            type=sha
             type=raw,value=latest
 
       - name: Copy env
@@ -66,7 +65,7 @@ jobs:
           load: true
           push: false
           platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/calcom:latest
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NEXT_PUBLIC_WEBAPP_URL=${{ env.NEXT_PUBLIC_WEBAPP_URL }}
@@ -126,7 +125,7 @@ jobs:
           file: ./Dockerfile
           push: true
           platforms: linux/amd64
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/calcom:latest
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NEXT_PUBLIC_WEBAPP_URL=${{ env.NEXT_PUBLIC_WEBAPP_URL }}
@@ -188,7 +187,7 @@ jobs:
             # Update deployment image
             kubectl apply -f /home/ubuntu/docker/k8s/deployment.yml
             kubectl set image deployment/calcom-app \
-              calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
+              calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:latest \
               -n calcom
 
             # Wait for rollout
