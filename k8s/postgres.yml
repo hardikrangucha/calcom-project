@@ -22,7 +22,7 @@ spec:
           - name: POSTGRES_PASSWORD
             value: "magical_password"
           - name: POSTGRES_DB
-            value: "calcom"
+            value: "calendso"
         ports:
           - containerPort: 5432
         volumeMounts:
