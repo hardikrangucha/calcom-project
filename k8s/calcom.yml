@@ -1,0 +1,222 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: calcom
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: database-pvc
+  namespace: calcom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: calcom-config
+  namespace: calcom
+data:
+  NEXT_PUBLIC_LICENSE_CONSENT: "true"
+  NEXT_PUBLIC_WEBAPP_URL: "http://localhost:3000"
+  NEXT_PUBLIC_API_V2_URL: "http://localhost:5555/api/v2"
+  CALCOM_TELEMETRY_DISABLED: "1"
+  EMAIL_FROM_NAME: "Caldotcom"
+  EMAIL_FROM: "spprtwheels@gmail.com"
+  EMAIL_SERVER_HOST: "smtp.gmail.com"
+  EMAIL_SERVER_PORT: "587"
+  EMAIL_SERVER_USER: "spprtwheels@gmail.com"
+  NODE_ENV: "production"
+  DATABASE_HOST: "database:5432"
+  GOOGLE_API_CREDENTIALS: '{"web":{"client_id":"985634470473-eseum9lkmru91kttnmofamd6dmdmbmsa.apps.googleusercontent.com","calcom-local-470204":"calcom-local","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","auth_provider_x509_cert_url":"https://www.googleapis.com/oauth2/v1/certs","client_secret":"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","redirect_uris":["http://localhost:3000/api/integrations/googlecalendar/callback"]}}'
+  MS_GRAPH_CLIENT_ID: ""
+  MS_GRAPH_CLIENT_SECRET: ""
+  ZOOM_CLIENT_ID: ""
+  ZOOM_CLIENT_SECRET: ""
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: calcom-secrets
+  namespace: calcom
+type: Opaque
+stringData:
+  POSTGRES_USER: "unicorn_user"
+  POSTGRES_PASSWORD: "magical_password"
+  POSTGRES_DB: "calendso"
+  DATABASE_URL: "postgresql://unicorn_user:magical_password@database:5432/calendso"
+  DATABASE_DIRECT_URL: "postgresql://unicorn_user:magical_password@database:5432/calendso"
+  NEXTAUTH_SECRET: "zGiKyDOt2HvwHb5Kem2nLgIjKs0/8qnxwEYmjDxmiSw="
+  CALENDSO_ENCRYPTION_KEY: "4e38eeb16d9d927327349b073cef8019"
+  EMAIL_SERVER_PASSWORD: "zdxi wrlr hxah ovhc"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+  namespace: calcom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: database
+  template:
+    metadata:
+      labels:
+        app: database
+    spec:
+      containers:
+        - name: database
+          image: postgres:latest
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: POSTGRES_DB
+          volumeMounts:
+            - name: database-storage
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: database-storage
+          persistentVolumeClaim:
+            claimName: database-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+  namespace: calcom
+spec:
+  selector:
+    app: database
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calcom
+  namespace: calcom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: calcom
+  template:
+    metadata:
+      labels:
+        app: calcom
+    spec:
+      containers:
+        - name: calcom
+          image: calcom.docker.scarf.sh/calcom/cal.com:latest
+          envFrom:
+            - configMapRef:
+                name: calcom-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: DATABASE_URL
+            - name: DATABASE_DIRECT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: DATABASE_DIRECT_URL
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: NEXTAUTH_SECRET
+            - name: CALENDSO_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: CALENDSO_ENCRYPTION_KEY
+          ports:
+            - containerPort: 3000
+          imagePullPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calcom
+  namespace: calcom
+spec:
+  selector:
+    app: calcom
+  type: NodePort
+  ports:
+    - port: 3000
+      targetPort: 3000
+      nodePort: 30000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: studio
+  namespace: calcom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: studio
+  template:
+    metadata:
+      labels:
+        app: studio
+    spec:
+      containers:
+        - name: studio
+          image: calcom.docker.scarf.sh/calcom/cal.com:latest
+          command: ["npx", "prisma", "studio"]
+          envFrom:
+            - configMapRef:
+                name: calcom-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: DATABASE_URL
+            - name: DATABASE_DIRECT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: calcom-secrets
+                  key: DATABASE_DIRECT_URL
+          ports:
+            - containerPort: 5555
+          imagePullPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio
+  namespace: calcom
+spec:
+  selector:
+    app: studio
+  type: NodePort
+  ports:
+    - port: 5555
+      targetPort: 5555
+      nodePort: 30001
