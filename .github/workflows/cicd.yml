@@ -187,7 +187,7 @@ jobs:
             # Update deployment image
             kubectl apply -f /home/ubuntu/docker/k8s/deployment.yml
             kubectl set image deployment/calcom-app \
-              calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:latest \
+              calcom-app=docker.io/hardikrangucha/calcom:latest \
               -n calcom
 
             # Wait for rollout
