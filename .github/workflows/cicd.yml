@@ -179,13 +179,14 @@ jobs:
             fi
 
             # Export kubeconfig
-            export KUBECONFIG="$(kind get kubeconfig-path --name=calcom-cluster || echo ~/.kube/config)"
-
+            kind get kubeconfig --name calcom-cluster > ~/.kube/config
+            export KUBECONFIG=~/.kube/config
+            
             # Ensure namespace exists
             kubectl get ns calcom || kubectl create ns calcom
 
             # Update deployment image
-            kubectl apply -f ~/k8s/deployment.yaml
+            kubectl apply -f /home/ubuntu/docker/k8s/deployment.yaml
             kubectl set image deployment/calcom-app \
               calcom-app=docker.io/${{ secrets.DOCKER_HUB_USERNAME }}/calcom:${IMAGE_TAG} \
               -n calcom
