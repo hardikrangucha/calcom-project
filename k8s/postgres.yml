@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calcom-postgres
+  namespace: calcom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: calcom-postgres
+  template:
+    metadata:
+      labels:
+        app: calcom-postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15
+        env:
+          - name: POSTGRES_USER
+            value: "unicorn_user"
+          - name: POSTGRES_PASSWORD
+            value: "magical_password"
+          - name: POSTGRES_DB
+            value: "calcom"
+        ports:
+          - containerPort: 5432
+        volumeMounts:
+          - name: pgdata
+            mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: pgdata
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calcom-postgres
+  namespace: calcom
+spec:
+  selector:
+    app: calcom-postgres
+  ports:
+    - protocol: TCP
+      port: 5432
+      targetPort: 5432
+  type: ClusterIP
